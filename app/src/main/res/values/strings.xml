@@ -123,7 +123,7 @@
     <string name="mine_more_hint">词库导入（CSV / JSON）在「词库」页右上角；内置两套示例词库。</string>
     <string name="mine_companion_status">伴生模块 %1$s 已连接：主 App 共 %2$d 个词，当前 %3$d 个待复习</string>
     <string name="mine_companion_unbound">伴生模块 %1$s 未连接</string>
-    <string name="mine_version">单词记忆 B4 · 课程设计 v0.7</string>
+    <string name="mine_version">单词记忆 B4 · 课程设计 v1.0.0</string>
 
     <string name="skeleton_tag">工程骨架 · 单 Activity + Navigation</string>
 
