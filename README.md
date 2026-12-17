@@ -1,7 +1,8 @@
 # 单词记忆 App · B4（Android 课程设计）
 
 - **学号 / 姓名**：202405100228 / 徐聪
-- **课程**：《Android 移动终端应用开发技术》（2 学分，主 App）+《移动互联网应用开发实战》（1 学分，伴生模块）
+- **课程**：《Android 移动终端应用开发技术》（2 学分，主 App）
+- **版本**：基础版（本分支 `basic`，主 App 独立运行；增强版 = 基础版 + 伴生模块，见 `main` 分支）
 - **选题**：B4 单词记忆（指定题目）
 - **一句话定位**：本地优先的单词记忆 App —— 用艾宾浩斯遗忘曲线调度每日复习队列，支持词库导入、拼写/选择测试与学习统计。
 
@@ -12,36 +13,34 @@
 | F1 | 词库管理 | 词库列表 / 新建 / 删除；单词增删改（单词、音标、释义、例句） |
 | F2 | 词库导入 | 内置示例词库 + CSV / JSON 导入（容错：跳过坏行、导入结果汇总） |
 | F3 | 每日复习队列 | 基于遗忘曲线的到期单词队列；"认识 / 模糊 / 不认识"三档反馈驱动调度 |
-| F4 | 测试模式 | 拼写题 + 选择题，限时/不限时，交卷后给出正确率与错词回炉 |
-| F5 | 学习统计 | 今日待复习数、已复习数、连续学习天数、近 7 天正确率 |
+| F4 | 测试模式 | 选择题 + 拼写题，10 题一组，即时判分与错词回顾；不写库，避免污染调度 |
+| F5 | 学习统计 | 今日待复习 / 已复习、连续打卡天数、累计复习次数、近 7 天复习量柱状图 |
+| F6 | 联网能力 | 每日例句、单词发音（有道 mp3 直链）、详情页在线补充音标/释义/双语例句；缓存 7 天，断网回退本地内容 |
+| F7 | 每日提醒 | WorkManager 每天 20:00 提醒，通知三动作（去复习 / 10 分钟后 / 今天不提醒）；拒绝通知权限时功能照常可用 |
 
 **强制技术点（B4 要求）**
 
 - **自定义算法**：SRS（间隔重复）调度算法 —— 见 `docs/02-技术方案.md`，不依赖第三方库。
-- **通知**：每日复习提醒 + 逾期提醒（WorkManager + Notification，通知内可直接"开始复习 / 稍后提醒"）。
+- **通知**：每日复习提醒 + 10 分钟后重排 + 今天不提醒（WorkManager + Notification，通知内三动作）。
 
 ## 技术栈与架构
 
 - 语言：Kotlin；UI：XML View + ViewBinding（Jetpack Compose 作为备选，不混用）
-- Jetpack：Navigation、ViewModel、LiveData/Flow、Room、WorkManager、DataStore、RecyclerView
+- Jetpack：Navigation、ViewModel、Flow、Room、WorkManager、RecyclerView
 - 架构：MVVM + Repository，协程 + 结构化并发，单 Activity + 多 Fragment
-- 无网络依赖（词库导入走本地文件 / SAF），保证离线可用
+- 本地优先：词库、复习、测试、统计、提醒全部离线可用；联网只用于在线词典与发音，失败自动降级；词库导入走 SAF 本地文件，不申请存储权限
 
 ## 界面清单（≥4 个，含"列表 → 详情"）
 
-1. 词库列表（Home）→ 2. 单词详情 / 词库内单词列表
-3. 今日复习（卡片翻转 + 三档反馈）
-4. 测试模式（选择 / 拼写）
-5. 学习统计（图表 + 连续天数）
-6. 设置（每日提醒时间、每日上限、导入导出）
+1. 词库列表（每日例句卡片 + 两套示例词库 + 右上角「导入词库」）
+2. 单词列表（某词库全部单词，顶部「选择题测试 / 拼写测试」入口）
+3. 单词详情（音标、释义、例句、当前 SRS 状态；「发音」「联网补充」按钮）
+4. 复习（到期队列、答案遮罩、三档反馈、本轮完成 / 今日无到期词两种结束态）
+5. 测试模式（选择题 / 拼写题、即时判分、结果页与错词清单）
+6. 学习统计（今日进度、连续打卡、累计复习、近 7 天复习量柱状图）
+7. 我的（提醒开关与时间、测试提醒、在线词典缓存条数与清空、权限降级提示）
 
-## 伴生模块设想（1 学分）
-
-- **首选 P3 通知提醒中心**：独立可运行的通知调度单元，读取主 App 的"今日待复习数"，定时推送提醒，通知内提供"开始复习 / 稍后 10 分钟 / 今日免打扰"三个动作（WorkManager + Notification）。
-- **备选 P1 桌面小组件**：主屏 AppWidget 展示"今日待复习 N 个"与一键进入复习（AppWidget / RemoteViews）。
-- 与主 App 的数据打通：通过同一 Room 数据库的只读 DAO（或 ContentProvider）读取待复习统计，模块可独立启动演示。
-
-## 仓库结构（主 App 与伴生模块同仓库，目录区分）
+## 仓库结构
 
 ```
 course-design/
@@ -73,26 +72,29 @@ course-design/
 │     │     ├─ review/                    # 复习：ViewModel 持有到期队列 + 三档反馈
 │     │     ├─ quiz/                      # 测试模式：选择 / 拼写两种题型的 Fragment + ViewModel
 │     │     ├─ stats/                     # 统计：Fragment + ViewModel + WeekChartView（自绘柱状图）
-│     │     └─ mine/MineFragment.kt       # 我的：提醒开关、测试提醒、伴生模块状态
+│     │     └─ mine/MineFragment.kt       # 我的：提醒开关、测试提醒、在线词典缓存、权限降级
 │     └─ res/
 │        ├─ layout/                       # activity_main、fragment_*、item_deck、item_word
 │        ├─ drawable/ic_notification.xml  # 通知栏小图标
 │        ├─ navigation/nav_main.xml       # startDestination = deckListFragment
 │        ├─ menu/menu_bottom_nav.xml      # 底部导航，item id 与目的地 id 一致
 │        └─ values/strings.xml、themes.xml
-│  └─ src/test/、src/androidTest/          # 纯 JVM 单测（61 个）+ 真机仪器化测试（9 个）
-├─ companion/                    # 伴生模块（1 学分，Android Library）
-│  ├─ README.md                  # 模块职责、依赖方向、接口契约
-│  ├─ src/main/java/com/xucong/wordmemory/companion/CompanionBridge.kt
-│  ├─ src/main/java/com/xucong/wordmemory/companion/widget/ReviewWidgetProvider.kt  # 桌面小组件（独立入口）
-│  ├─ src/main/res/layout/widget_review.xml 等                                       # 小组件布局/背景/配置
-│  └─ src/test/java/com/xucong/wordmemory/companion/CompanionBridgeTest.kt
+│  └─ src/test/、src/androidTest/          # 纯 JVM 单测（61 个）+ 真机仪器化测试（6 个）
 ├─ gradle/wrapper/               # Gradle 9.6.0 wrapper
 ├─ docs/                         # 需求、技术方案、测试记录、答辩材料
 ├─ README.md
 ├─ .gitignore
 └─ .gitattributes
 ```
+
+## 基础版 / 增强版差异
+
+| 版本 | 对应课程 | 内容 |
+| --- | --- | --- |
+| 基础版（本分支 `basic`） | 《Android 移动终端应用开发技术》2 学分 | 主 App（`app/`）：词库管理、导入、复习、测试、统计、联网、每日提醒 |
+| 增强版（`main` 分支） | 《移动互联网应用开发实战》1 学分 | 基础版全部 + 伴生模块 `:companion`（P3 通知提醒中心契约 + 桌面小组件独立入口 + 只读统计 ContentProvider） |
+
+两版主 App 的界面与功能一致：基础版仅移除了 `:companion` 模块及其接入点（`CompanionBridge`、`ReviewWidgetProvider`、`WordStatsProvider`、`WidgetDataTest`）与「我的」页的伴生模块状态行，单元测试 61 个、仪器化测试 6 个（增强版为 66 个 / 9 个）。
 
 ## 构建与运行
 
@@ -118,10 +120,8 @@ course-design/
 ```bash
 ./gradlew :app:assembleDebug        # 产物 app/build/outputs/apk/debug/app-debug.apk
 ./gradlew :app:testDebugUnitTest    # 纯 JVM 单元测试（61 个：SRS 11 + 统计 11 + 测试模式 6 + 导入 12 + 在线词典 21）
-./gradlew :companion:testDebugUnitTest  # 伴生模块契约测试（5 个）
-./gradlew test                      # 两个模块一起跑，共 66 个用例
 ./gradlew :app:installDebug         # 连接设备后直接安装
-./gradlew :app:connectedDebugAndroidTest  # 真机仪器化测试（导入写入 3 + 联网 3 + 小组件读数 3）
+./gradlew :app:connectedDebugAndroidTest  # 真机仪器化测试（导入写入 3 + 联网 3）
 ```
 
 用 Android Studio 打开根目录即可，首次同步需联网下载 AGP 与 androidx 依赖；
@@ -176,13 +176,13 @@ course-design/
 | 4 | 数据持久化（Room） | ✅ 3 次提交：实体/DAO/数据库 → 仓库层与种子数据 → 三级界面打通 |
 | 5 | 自定义算法（SRS）+ 复习主流程 + 通知 | ✅ 4 次提交：调度算法与单测 → 复习页接入 → 按钮遮挡修复 → WorkManager 提醒 |
 | 6 | 测试模式（选择/拼写）+ 统计页 | ✅ 2 次提交：统计页（今日进度/连续打卡/柱状图）→ 测试模式（选择 + 拼写） |
-| 7 | 伴生模块骨架 + 权限降级打磨 | ✅ 2 次提交：伴生模块只读桥与通知设置引导 → debug 水印与文档 |
+| 7 | 权限降级、异常与空态打磨 + 录屏水印 | ✅ 2 次提交：通知设置引导与权限降级 → debug 水印与文档 |
 | 8 | 词库导入（CSV / JSON） | ✅ 3 次提交：解析层与事务写入 → 词库页接入 SAF 选文件 → 仪器化测试与文档 |
 | 9 | 联网能力（在线例句 / 发音） | ✅ 4 次提交：在线词典数据层 → 详情页联网补充 → 每日例句 → 真机联网用例 |
-| 10 | 结课收尾：伴生模块独立入口（桌面小组件）+ 产品化（版本记录、签名 release） | ✅ 3 次提交：小组件与只读统计出口 → 版本号/CHANGELOG/release 包 → 文档同步 |
-| 11 | 录屏与答辩 | ⏳ 待做（两段录屏：主 App + 桌面小组件） |
+| 10 | 结课收尾：产品化（版本记录、签名 release） | ✅ 版本号/CHANGELOG/release 包 |
+| 11 | 结课材料：项目报告、PPT、演示视频、代码问答卷 | ✅ 见交付目录 |
 
-提交节奏：按里程碑逐次提交（功能拆成「数据层 → 逻辑层 → UI 联调」多次），全周期需 **≥15 次有意义的提交**；当前 **40 次**，版本演进见 `CHANGELOG.md`。
+提交节奏：按里程碑逐次提交（功能拆成「数据层 → 逻辑层 → UI 联调」多次），全周期需 **≥15 次有意义的提交**；主 App 开发共 **40 余次**提交（详见 GitHub 提交记录；基础版由 `main` 拆出，另含拆分提交），版本演进见 `CHANGELOG.md`。
 
 ## 发布与版本
 
@@ -202,13 +202,13 @@ course-design/
 
 | 次 | 里程碑 | 现场检查点 |
 | --- | --- | --- |
-| 1 | 选题审核 + 功能清单 + 伴生模块设想 + 建仓首次提交 | 口头讲需求 |
+| 1 | 选题审核 + 功能清单 + 建仓首次提交 | 口头讲需求 |
 | 2 | 原型图 + 技术选型 + 数据模型 | 出示设计图 |
 | 3 | 主 App 骨架 + 导航 + 基础 UI | 当场运行空壳 |
 | 4 | 核心功能①：数据持久化（Room） | 演示存 / 取 |
 | 5 | 核心功能②：自定义算法（SRS 调度） | 演示真实调度结果 |
 | 6 | 核心功能③ + 主流程整合（复习 / 测试串起来） | 演示主流程 |
-| 7 | 权限、异常、空态 + 伴生模块立项与骨架 | 演示权限降级 + 模块骨架 |
-| 8 | 伴生模块核心功能 + 主 App UI 打磨 | 演示模块读写主 App 数据 |
-| 9 | 伴生模块完成 + 录屏 / 问答卷 / PPT | 收集异步包 |
-| 10 | 正式提交 + 抽查答辩 | 面谈抽查 |
+| 7 | 权限、异常、空态 + 录屏水印 | 演示权限降级 |
+| 8 | 词库导入（CSV / JSON） | 演示导入 |
+| 9 | 联网能力（在线例句 / 发音） | 演示在线与离线降级 |
+| 10 | 结课收尾 + 正式提交 | 交付材料 |
